@@ -6635,32 +6635,67 @@ const UNITS = [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11];
 window.addEventListener('load', ()=>{ updateProgressPill(); goCover(); });
 
 </script>
-<div id="offlineChip" style="position:fixed;left:12px;bottom:12px;z-index:99999;display:none;
- font:600 13px/1.2 system-ui,sans-serif;color:#dfe8f5;background:rgba(15,25,45,.88);border:1px solid rgba(120,170,255,.35);
- padding:8px 12px;border-radius:999px;backdrop-filter:blur(6px);cursor:default"></div>
+<style>
+#offlineBtn.saved{background:rgba(40,150,95,.35)!important;border-color:rgba(90,220,150,.7)!important;color:#d9ffe9!important}
+#offlineBtn.busy{border-color:rgba(120,170,255,.8)!important}
+#offlineBtn.warn{background:rgba(190,120,30,.35)!important;border-color:rgba(255,190,90,.8)!important}
+</style>
+<div id="offlineChip" style="position:fixed;left:12px;bottom:12px;z-index:99999;display:none;max-width:min(92vw,520px);
+ font:600 13px/1.35 system-ui,sans-serif;color:#dfe8f5;background:rgba(15,25,45,.92);border:1px solid rgba(120,170,255,.35);
+ padding:9px 13px;border-radius:14px;backdrop-filter:blur(6px)"></div>
 <script>
 (function(){
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  var chip = document.getElementById('offlineChip'), hideT;
-  function show(t, stay, onClick){
+  var chip = document.getElementById('offlineChip'), btn = null, hideT, state = 'unknown';
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  var homeTip = standalone ? '' : isIOS ? 'Tip: tap Share → Add to Home Screen to get an app icon.' : 'Tip: in Chrome/Edge use the install icon in the address bar to get an app icon.';
+  function note(t, ms, onClick){
     chip.textContent = t; chip.style.display = 'block'; chip.style.cursor = onClick ? 'pointer' : 'default';
     chip.onclick = onClick || null; clearTimeout(hideT);
-    if (!stay) hideT = setTimeout(function(){ chip.style.display = 'none'; }, 4000);
+    if (ms) hideT = setTimeout(function(){ chip.style.display = 'none'; }, ms);
+  }
+  function setBtn(st, d, t){
+    state = st; if (!btn) return;
+    btn.classList.remove('saved','busy','warn');
+    if (st === 'saved') { btn.textContent = '✓ Works offline'; btn.classList.add('saved'); btn.title = 'This book is saved on this device and opens with no internet'; }
+    else if (st === 'busy') { btn.textContent = '⏳ Saving ' + Math.round(100 * d / t) + '%'; btn.classList.add('busy'); btn.title = 'Saving the book for offline use — keep this page open'; }
+    else if (st === 'warn') { btn.textContent = '⚠ Save again'; btn.classList.add('warn'); btn.title = 'Not everything was saved — check the internet and tap again'; }
+    else { btn.textContent = '⬇ Save for offline'; btn.title = 'Save the whole book (with worksheets) on this device so it works with no internet'; }
+  }
+  function send(msg){
+    return navigator.serviceWorker.ready.then(function(reg){ (navigator.serviceWorker.controller || reg.active).postMessage(msg); });
+  }
+  function save(){
+    if (state === 'saved') { note('✓ Already saved — this book opens with no internet on this device. ' + homeTip, 7000); return; }
+    if (state === 'busy') return;
+    if (!navigator.onLine) { note('You are offline — connect to the internet first, then tap Save for offline.', 6000); return; }
+    setBtn('busy', 0, 1); note('Saving the book for offline use… keep this page open (about 20 MB).', 0);
+    send({type:'save'});
   }
   navigator.serviceWorker.addEventListener('message', function(e){
     var d = e.data || {};
-    if (d.type === 'progress') show('Saving for offline… ' + d.done + ' / ' + d.total, true);
-    if (d.type === 'saved') show('✓ Saved — this book now works offline');
-    if (d.type === 'save-failed') show('Could not save everything for offline — tap to try again', true, function(){ location.reload(); });
+    if (d.type === 'status') setBtn(d.done >= d.total ? 'saved' : (state === 'busy' ? 'busy' : 'none'), d.done, d.total);
+    if (d.type === 'progress') { setBtn('busy', d.done, d.total); }
+    if (d.type === 'saved') { var was = state; setBtn('saved'); if (was === 'busy') note('✓ Saved! This book now works with no internet. ' + homeTip, 9000); }
+    if (d.type === 'save-failed') { setBtn('warn'); note('Some files did not save (internet dropped?). Tap ⚠ Save again.', 8000); }
   });
   var hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', function(){
-    if (hadController) show('A new version of the book is ready — tap to reload', true, function(){ location.reload(); });
-    hadController = true;
+    if (hadController) note('A new version of the book is ready — tap here to reload.', 0, function(){ location.reload(); });
+    hadController = true; send({type:'status'});
   });
-  navigator.serviceWorker.register('sw.js').then(function(reg){
-    if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({type:'check'});
-  }).catch(function(){});
+  function addButton(){
+    var bar = document.getElementById('topbar'); if (!bar || btn) return;
+    btn = document.createElement('button'); btn.id = 'offlineBtn'; btn.onclick = save;
+    var fsb = Array.prototype.find.call(bar.querySelectorAll('button'), function(b){ return /Full screen/.test(b.textContent); });
+    if (fsb && fsb.nextSibling) bar.insertBefore(btn, fsb.nextSibling); else bar.insertBefore(btn, bar.children[1] || null);
+    setBtn(state);
+    var tb = bar.offsetHeight; document.documentElement.style.setProperty('--tb', tb + 'px');
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(addButton, 0); });
+  else setTimeout(addButton, 0);
+  navigator.serviceWorker.register('sw.js').then(function(){ send({type:'status'}); }).catch(function(){ if (btn) btn.style.display = 'none'; });
 })();
 </script>
 </body>
