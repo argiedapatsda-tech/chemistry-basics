@@ -1,6 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Chemistry">
+<link rel="apple-touch-icon" href="icon-180.png">
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Chemistry Basics — The Complete Explorer's Textbook</title>
@@ -6626,6 +6634,34 @@ window.addEventListener('resize', ()=>{ const sl=document.querySelector('.deck-s
 const UNITS = [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11];
 window.addEventListener('load', ()=>{ updateProgressPill(); goCover(); });
 
+</script>
+<div id="offlineChip" style="position:fixed;left:12px;bottom:12px;z-index:99999;display:none;
+ font:600 13px/1.2 system-ui,sans-serif;color:#dfe8f5;background:rgba(15,25,45,.88);border:1px solid rgba(120,170,255,.35);
+ padding:8px 12px;border-radius:999px;backdrop-filter:blur(6px);cursor:default"></div>
+<script>
+(function(){
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  var chip = document.getElementById('offlineChip'), hideT;
+  function show(t, stay, onClick){
+    chip.textContent = t; chip.style.display = 'block'; chip.style.cursor = onClick ? 'pointer' : 'default';
+    chip.onclick = onClick || null; clearTimeout(hideT);
+    if (!stay) hideT = setTimeout(function(){ chip.style.display = 'none'; }, 4000);
+  }
+  navigator.serviceWorker.addEventListener('message', function(e){
+    var d = e.data || {};
+    if (d.type === 'progress') show('Saving for offline… ' + d.done + ' / ' + d.total, true);
+    if (d.type === 'saved') show('✓ Saved — this book now works offline');
+    if (d.type === 'save-failed') show('Could not save everything for offline — tap to try again', true, function(){ location.reload(); });
+  });
+  var hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', function(){
+    if (hadController) show('A new version of the book is ready — tap to reload', true, function(){ location.reload(); });
+    hadController = true;
+  });
+  navigator.serviceWorker.register('sw.js').then(function(reg){
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({type:'check'});
+  }).catch(function(){});
+})();
 </script>
 </body>
 </html>
